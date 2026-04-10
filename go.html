@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+<title>围棋 - soleilna's games</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;background:#faf8f5;font-family:'Segoe UI',sans-serif}
+h1{font-size:28px;color:#444;margin-bottom:8px}
+#status{font-size:16px;color:#666;margin-bottom:12px;height:auto;min-height:24px;transition:all 0.3s}
+#status.result{font-size:22px;font-weight:bold;background:linear-gradient(135deg,#ff6b6b,#ffa500);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;letter-spacing:3px}
+canvas{border-radius:8px;box-shadow:0 4px 20px rgba(0,0,0,.08);cursor:pointer}
+.btns{margin-top:14px;display:flex;gap:12px}
+.btns button{padding:8px 24px;border:none;border-radius:8px;font-size:14px;cursor:pointer;transition:background .2s}
+#restartBtn{background:#4CAF50;color:#fff}
+#restartBtn:hover{background:#43a047}
+#undoBtn{background:#eee;color:#555}
+#undoBtn:hover{background:#ddd}
+#passBtn{background:#2196F3;color:#fff}
+#passBtn:hover{background:#1976D2}
+a.back{position:fixed;top:16px;left:16px;z-index:100;text-decoration:none;background:#fff;border-radius:8px;padding:6px 14px;box-shadow:0 2px 8px rgba(0,0,0,.1);font-size:14px;color:#555;transition:background .2s}
+a.back:hover{background:#f0f0f0}
+.options{display:flex;gap:16px;margin-bottom:10px;flex-wrap:wrap;justify-content:center}
+.opt-group{display:flex;gap:4px;align-items:center;font-size:13px;color:#666}
+.opt-group span{margin-right:4px}
+.opt-group button{padding:4px 12px;border:1px solid #ccc;border-radius:6px;background:#fff;font-size:13px;cursor:pointer;transition:all .2s}
+.opt-group button.active{background:#4CAF50;color:#fff;border-color:#4CAF50}
+#board-wrap{position:relative;display:inline-block}
+.firework-canvas{position:fixed;top:0;left:0;width:100vw;height:100vh;pointer-events:none;z-index:999}
+.mode-select{margin-bottom:10px;display:flex;gap:8px;align-items:center;font-size:14px;color:#555}
+.mode-select button{padding:5px 16px;border:1px solid #ccc;border-radius:6px;background:#fff;font-size:13px;cursor:pointer;transition:all .2s}
+.mode-select button.active{background:#2196F3;color:#fff;border-color:#2196F3}
+.diff-select{margin-bottom:10px;display:flex;gap:8px;align-items:center;font-size:14px;color:#555}
+.diff-select button{padding:5px 14px;border:1px solid #ccc;border-radius:6px;background:#fff;font-size:13px;cursor:pointer;transition:all .2s}
+.diff-select button.active{background:#FF9800;color:#fff;border-color:#FF9800}
+.size-select{margin-bottom:10px;display:flex;gap:8px;align-items:center;font-size:14px;color:#555}
+.size-select button{padding:5px 14px;border:1px solid #ccc;border-radius:6px;background:#fff;font-size:13px;cursor:pointer;transition:all .2s}
+.size-select button.active{background:#9C27B0;color:#fff;border-color:#9C27B0}
+.replay-bar{display:none;gap:8px;align-items:center;margin-top:10px;font-size:14px;color:#555}
+.replay-bar button{padding:6px 14px;border:1px solid #ccc;border-radius:6px;background:#fff;font-size:14px;cursor:pointer;transition:all .2s}
+.replay-bar button:hover{background:#f0f0f0}
+.replay-bar .step-info{min-width:60px;text-align:center;font-weight:600}
+</style>
+</head>
+<body>
+<a class="back" href="index.html">← 首页</a>
+<h1>⚫ 围棋</h1>
+<div class="size-select">
+  <span>棋盘：</span>
+  <button id="size9" class="active" onclick="setSize(9)">9×9</button>
+  <button id="size13" onclick="setSize(13)">13×13</button>
+  <button id="size19" onclick="setSize(19)">19×19</button>
+</div>
+<div class="mode-select">
+  <span>模式：</span>
+  <button id="modeHuman" onclick="setMode('human')">双人对战</button>
+  <button id="modeAI" class="active" onclick="setMode('ai')">人机对战</button>
+</div>
+<div class="diff-select" id="diffRow">
+  <span>难度：</span>
+  <button id="diffEasy" class="active" onclick="setDiff('easy')">简单</button>
+  <button id="diffMed" onclick="setDiff('medium')">中级</button>
+  <button id="diffHard" onclick="setDiff('hard')">高手</button>
+</div>
+<div class="options">
+  <div class="opt-group"><span>背景：</span>
+    <button class="active" id="bgWood" onclick="setBg('wood')">木纹</button>
+    <button id="bgWhite" onclick="setBg('white')">白底</button>
+    <button id="bgDark" onclick="setBg('dark')">黑底</button>
+  </div>
+  <div class="opt-group"><span>悔棋：</span>
+    <button class="active" id="undoOff" onclick="setUndoAllow(false)">禁止</button>
+    <button id="undoOn" onclick="setUndoAllow(true)">允许</button>
+  </div>
+</div>
+<div id="status">黑棋落子</div>
+<div id="board-wrap">
+  <canvas id="board"></canvas>
+</div>
+<div class="btns">
+  <button id="startBtn" style="background:#9C27B0;color:#fff" onclick="beginGame()">开始对决</button>
+  <button id="undoBtn" onclick="undo()" style="display:none">悔棋</button>
+  <button id="passBtn" onclick="pass()" style="display:none">停一手(Pass)</button>
+  <button id="restartBtn" onclick="restart()" style="display:none">重新开始</button>
+  <button id="reviewBtn" style="background:#9b59b6;color:#fff;display:none" onclick="enterReplay()">复盘</button>
+</div>
+<div class="replay-bar" id="replayBar">
+  <button onclick="replayFirst()">⏮</button>
+  <button onclick="replayPrev()">◀</button>
+  <span class="step-info" id="replayInfo">0/0</span>
+  <button onclick="replayNext()">▶</button>
+  <button onclick="replayLast()">⏭</button>
+  <button onclick="exitReplay()">退出复盘</button>
+</div>
+
+<div id="rpsModal" style="position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(0,0,0,0.5);display:none;align-items:center;justify-content:center;z-index:200">
+  <div style="background:#fff;border-radius:16px;padding:30px;text-align:center;max-width:320px">
+    <h2>石头剪刀布</h2>
+    <p>赢的人执黑先手！</p>
+    <div id="rpsResult" style="margin:15px 0;font-size:18px;min-height:24px"></div>
+    <div style="display:flex;gap:12px;justify-content:center;margin-top:15px">
+      <button onclick="playRPS(0)" style="font-size:36px;padding:10px 16px;border:2px solid #ccc;border-radius:12px;background:#fff;cursor:pointer">✊</button>
+      <button onclick="playRPS(1)" style="font-size:36px;padding:10px 16px;border:2px solid #ccc;border-radius:12px;background:#fff;cursor:pointer">✌️</button>
+      <button onclick="playRPS(2)" style="font-size:36px;padding:10px 16px;border:2px solid #ccc;border-radius:12px;background:#fff;cursor:pointer">🖐️</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let SIZE=9, CELL=36, PAD=28;
+let W, H;
+const cvs=document.getElementById('board');
+const ctx=cvs.getContext('2d');
+const statusEl=document.getElementById('status');
+const boardWrap=document.getElementById('board-wrap');
+const rpsModal=document.getElementById('rpsModal');
+const rpsResult=document.getElementById('rpsResult');
+
+let grid, hist, blackTurn, gameOver, aiThinking=false;
+let captures={1:0,2:0};
+let prevBoardState=null;
+let consecutivePasses=0;
+let bgStyle='wood';
+let mode='ai', difficulty='easy';
+let undoAllowed=false;
+let playerIsBlack=true; // determined by RPS
+
+const themes={
+  wood:{bg:'#e8c87a',line:'#8a6d3b',star:'#8a6d3b'},
+  white:{bg:'#ffffff',line:'#cccccc',star:'#aaaaaa'},
+  dark:{bg:'#d0d0d0',line:'#ffffff',star:'#bbbbbb'}
+};
+
+const starPositions={
+  9:[[2,2],[2,6],[6,2],[6,6],[4,4]],
+  13:[[3,3],[3,9],[9,3],[9,9],[6,6],[3,6],[9,6],[6,3],[6,9]],
+  19:[[3,3],[3,9],[3,15],[9,3],[9,9],[9,15],[15,3],[15,9],[15,15]]
+};
+
+function calcDimensions(){
+  CELL = SIZE<=9 ? 40 : SIZE<=13 ? 34 : 28;
+  W=PAD*2+CELL*(SIZE-1);
+  H=W;
+  cvs.width=W;
+  cvs.height=H;
+}
+
+function setSize(s){
+  SIZE=s;
+  document.getElementById('size9').className=s===9?'active':'';
+  document.getElementById('size13').className=s===13?'active':'';
+  document.getElementById('size19').className=s===19?'active':'';
+  calcDimensions();draw();
+}
+
+function setMode(m){
+  mode=m;
+  document.getElementById('modeHuman').className=m==='human'?'active':'';
+  document.getElementById('modeAI').className=m==='ai'?'active':'';
+  document.getElementById('diffRow').style.display=m==='ai'?'flex':'none';
+}
+
+function setDiff(d){
+  difficulty=d;
+  document.getElementById('diffEasy').className=d==='easy'?'active':'';
+  document.getElementById('diffMed').className=d==='medium'?'active':'';
+  document.getElementById('diffHard').className=d==='hard'?'active':'';
+}
+
+function setBg(b){
+  bgStyle=b;
+  document.getElementById('bgWood').className=b==='wood'?'active':'';
+  document.getElementById('bgWhite').className=b==='white'?'active':'';
+  document.getElementById('bgDark').className=b==='dark'?'active':'';
+  draw();
+}
+
+function setUndoAllow(v){
+  undoAllowed=v;
+  document.getElementById('undoOn').className=v?'active':'';
+  document.getElementById('undoOff').className=v?'':'active';
+}
+
+// --- Go Logic ---
+function getGroup(r,c,color,visited){
+  if(!visited) visited=new Set();
+  const key=r*SIZE+c;
+  if(visited.has(key)) return {stones:[],liberties:0};
+  visited.add(key);
+  let stones=[[r,c]];
+  let liberties=0;
+  const dirs=[[-1,0],[1,0],[0,-1],[0,1]];
+  for(const [dr,dc] of dirs){
+    const nr=r+dr, nc=c+dc;
+    if(nr<0||nr>=SIZE||nc<0||nc>=SIZE) continue;
+    if(grid[nr][nc]===0){
+      const nk=nr*SIZE+nc;
+      if(!visited.has(nk)){visited.add(nk); liberties++;}
+    } else if(grid[nr][nc]===color){
+      const sub=getGroup(nr,nc,color,visited);
+      stones=stones.concat(sub.stones);
+      liberties+=sub.liberties;
+    }
+  }
+  return {stones,liberties};
+}
+
+function hasLiberty(r,c,color){
+  return getGroup(r,c,color).liberties>0;
+}
+
+function removeGroup(stones,color){
+  const opp=color===1?2:1;
+  for(const [sr,sc] of stones){
+    grid[sr][sc]=0;
+    captures[opp]++;
+  }
+}
+
+function boardString(){
+  return grid.map(r=>r.join('')).join('');
+}
+
+function placeStone(r,c){
+  const v=blackTurn?1:2;
+  const opp=blackTurn?2:1;
+  if(grid[r][c]!==0) return false;
+
+  const prevBoard=boardString();
+  grid[r][c]=v;
+
+  // Capture opponent groups adjacent
+  let captured=[];
+  const dirs=[[-1,0],[1,0],[0,-1],[0,1]];
+  for(const [dr,dc] of dirs){
+    const nr=r+dr, nc=c+dc;
+    if(nr<0||nr>=SIZE||nc<0||nc>=SIZE) continue;
+    if(grid[nr][nc]===opp && !hasLiberty(nr,nc,opp)){
+      const group=getGroup(nr,nc,opp);
+      captured=captured.concat(group.stones);
+      removeGroup(group.stones,opp);
+    }
+  }
+
+  // Check suicide
+  if(!hasLiberty(r,c,v) && captured.length===0){
+    grid[r][c]=0;
+    return false;
+  }
+
+  // Check ko
+  const newBoard=boardString();
+  if(newBoard===prevBoardState){
+    grid[r][c]=0;
+    // Restore captured stones
+    for(const [cr,cc] of captured){
+      grid[cr][cc]=opp;
+      captures[v]--;
+    }
+    return false;
+  }
+
+  prevBoardState=prevBoard;
+  consecutivePasses=0;
+  hist.push({r,c,v,captured:captured.map(s=>[s[0],s[1]]),prevBoard});
+  blackTurn=!blackTurn;
+  draw();
+  updateStatus();
+  return true;
+}
+
+function pass(){
+  if(replayMode) return;
+  if(gameOver||aiThinking) return;
+  if(mode==='ai' && blackTurn!==playerIsBlack) return;
+  consecutivePasses++;
+  const v=blackTurn?1:2;
+  hist.push({r:-1,c:-1,v,captured:[],pass:true,prevBoard:boardString()});
+  if(consecutivePasses>=2){
+    endGame();
+    return;
+  }
+  blackTurn=!blackTurn;
+  updateStatus();
+  draw();
+  if(mode==='ai' && blackTurn!==playerIsBlack){
+    aiThinking=true;
+    statusEl.textContent=(blackTurn?'黑棋':'白棋')+'思考中...';
+    setTimeout(aiMove,300);
+  }
+}
+
+function endGame(){
+  gameOver=true;
+  stopFireworks();
+  // Count territory
+  const territory={1:0,2:0};
+  const visited=Array.from({length:SIZE},()=>Array(SIZE).fill(false));
+  for(let r=0;r<SIZE;r++){
+    for(let c=0;c<SIZE;c++){
+      if(grid[r][c]!==0||visited[r][c]) continue;
+      // Flood fill empty region
+      const region=[];
+      const border=new Set();
+      const stack=[[r,c]];
+      visited[r][c]=true;
+      while(stack.length){
+        const [cr,cc]=stack.pop();
+        region.push([cr,cc]);
+        const dirs=[[-1,0],[1,0],[0,-1],[0,1]];
+        for(const [dr,dc] of dirs){
+          const nr=cr+dr, nc=cc+dc;
+          if(nr<0||nr>=SIZE||nc<0||nc>=SIZE) continue;
+          if(grid[nr][nc]!==0){
+            border.add(grid[nr][nc]);
+          } else if(!visited[nr][nc]){
+            visited[nr][nc]=true;
+            stack.push([nr,nc]);
+          }
+        }
+      }
+      if(border.size===1){
+        const owner=[...border][0];
+        territory[owner]+=region.length;
+      }
+    }
+  }
+  // Chinese scoring: stones on board + territory
+  let blackStones=0, whiteStones=0;
+  for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++){
+    if(grid[r][c]===1) blackStones++;
+    if(grid[r][c]===2) whiteStones++;
+  }
+  const blackScore=blackStones+territory[1];
+  const whiteScore=whiteStones+territory[2]+6.5; // komi
+  const result=blackScore>whiteScore?'黑棋胜！':'白棋胜！';
+  statusEl.textContent='黑方: '+blackScore+'目 | 白方: '+whiteScore+'目 — '+result;
+  statusEl.className='result';
+  startFireworks();
+  document.getElementById('reviewBtn').style.display='inline-block';
+}
+
+function updateStatus(){
+  if(gameOver) return;
+  const name=blackTurn?'黑棋':'白棋';
+  const capInfo=' (提子 黑:'+captures[1]+' 白:'+captures[2]+')';
+  statusEl.textContent=name+'落子'+capInfo;
+  statusEl.className='';
+}
+
+// --- Drawing ---
+function draw(){
+  const t=themes[bgStyle];
+  ctx.fillStyle=t.bg;
+  ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle=t.line;
+  ctx.lineWidth=bgStyle==='dark'?2:1;
+  for(let i=0;i<SIZE;i++){
+    const p=PAD+i*CELL;
+    ctx.beginPath();ctx.moveTo(PAD,p);ctx.lineTo(W-PAD,p);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(p,PAD);ctx.lineTo(p,H-PAD);ctx.stroke();
+  }
+  // Stars
+  const stars=starPositions[SIZE]||[];
+  ctx.fillStyle=t.star;
+  for(const [r,c] of stars){
+    ctx.beginPath();
+    ctx.arc(PAD+c*CELL,PAD+r*CELL,4,0,Math.PI*2);
+    ctx.fill();
+  }
+  // Stones
+  const stoneR=Math.max(CELL*0.42,10);
+  for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++){
+    if(!grid[r][c]) continue;
+    const x=PAD+c*CELL, y=PAD+r*CELL;
+    const isBlack=grid[r][c]===1;
+    const grad=ctx.createRadialGradient(x-3,y-3,2,x,y,stoneR);
+    if(isBlack){
+      grad.addColorStop(0,'#555');
+      grad.addColorStop(1,'#111');
+    } else {
+      grad.addColorStop(0,'#fff');
+      grad.addColorStop(1,'#ccc');
+    }
+    ctx.beginPath();ctx.arc(x,y,stoneR,0,Math.PI*2);
+    ctx.fillStyle=grad;ctx.fill();
+    ctx.strokeStyle=isBlack?'#000':'#aaa';
+    ctx.lineWidth=1;ctx.stroke();
+  }
+  // Last move marker
+  if(hist.length){
+    const last=hist[hist.length-1];
+    if(last.r>=0){
+      const x=PAD+last.c*CELL, y=PAD+last.r*CELL;
+      ctx.fillStyle=last.v===1?'#fff':'#111';
+      ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill();
+    }
+  }
+}
+
+// --- RPS ---
+function showRPS(){
+  rpsResult.textContent='';
+  rpsModal.style.display='flex';
+}
+
+function playRPS(player){
+  const ai=Math.floor(Math.random()*3);
+  const names=['✊','✌️','🖐️'];
+  const pName=names[player], aName=names[ai];
+  if(player===ai){
+    rpsResult.textContent=pName+' vs '+aName+' — 平局！再来一次';
+    return;
+  }
+  // rock(0) beats scissors(1), scissors(1) beats paper(2), paper(2) beats rock(0)
+  const win=(player===0&&ai===1)||(player===1&&ai===2)||(player===2&&ai===0);
+  if(win){
+    playerIsBlack=true;
+    rpsResult.textContent=pName+' vs '+aName+' — 你赢了！你执黑先手';
+  } else {
+    playerIsBlack=false;
+    rpsResult.textContent=pName+' vs '+aName+' — 你输了！AI执黑先手';
+  }
+  setTimeout(()=>{
+    rpsModal.style.display='none';
+    startGame();
+  },1200);
+}
+
+function startGame(){
+  replayMode=false;
+  document.getElementById('replayBar').style.display='none';
+  document.getElementById('reviewBtn').style.display='none';
+  document.getElementById('startBtn').style.display='none';
+  document.getElementById('undoBtn').style.display='';
+  document.getElementById('passBtn').style.display='';
+  document.getElementById('restartBtn').style.display='';
+  grid=Array.from({length:SIZE},()=>Array(SIZE).fill(0));
+  hist=[];
+  blackTurn=true;
+  gameOver=false;
+  aiThinking=false;
+  captures={1:0,2:0};
+  prevBoardState=null;
+  consecutivePasses=0;
+  stopFireworks();
+  calcDimensions();
+  updateStatus();
+  draw();
+  // If AI plays black, AI moves first
+  if(mode==='ai' && !playerIsBlack){
+    aiThinking=true;
+    statusEl.textContent='黑棋思考中...';
+    setTimeout(aiMove,400);
+  }
+}
+
+function restart(){
+  replayMode=false;
+  document.getElementById('replayBar').style.display='none';
+  document.getElementById('reviewBtn').style.display='none';
+  document.getElementById('startBtn').style.display='';
+  document.getElementById('undoBtn').style.display='none';
+  document.getElementById('passBtn').style.display='none';
+  document.getElementById('restartBtn').style.display='none';
+  calcDimensions();
+  grid=Array.from({length:SIZE},()=>Array(SIZE).fill(0));
+  hist=[];blackTurn=true;gameOver=false;aiThinking=false;
+  captures={1:0,2:0};prevBoardState=null;consecutivePasses=0;
+  stopFireworks();
+  statusEl.textContent='选择设置后点击「开始对决」';
+  statusEl.className='';
+  draw();
+}
+
+function beginGame(){
+  if(mode==='ai'){
+    showRPS();
+  } else {
+    playerIsBlack=true;
+    startGame();
+  }
+}
+
+// --- Canvas click ---
+cvs.addEventListener('click',e=>{
+  if(replayMode) return;
+  if(gameOver||aiThinking) return;
+  if(mode==='ai' && blackTurn!==playerIsBlack) return;
+  const rect=cvs.getBoundingClientRect();
+  const mx=(e.clientX-rect.left)*(cvs.width/rect.width);
+  const my=(e.clientY-rect.top)*(cvs.height/rect.height);
+  const c=Math.round((mx-PAD)/CELL);
+  const r=Math.round((my-PAD)/CELL);
+  if(r<0||r>=SIZE||c<0||c>=SIZE) return;
+  if(!placeStone(r,c)) return;
+  if(!gameOver && mode==='ai'){
+    aiThinking=true;
+    statusEl.textContent=(blackTurn?'黑棋':'白棋')+'思考中...';
+    setTimeout(aiMove,300);
+  }
+});
+
+// --- AI ---
+function getEmpty(){
+  const cells=[];
+  for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++) if(!grid[r][c]) cells.push([r,c]);
+  return cells;
+}
+
+function isEye(r,c,color){
+  // A point is an eye if all 4 neighbors are same color (or edge), and at most 1 diagonal is opponent
+  const dirs=[[-1,0],[1,0],[0,-1],[0,1]];
+  for(const [dr,dc] of dirs){
+    const nr=r+dr, nc=c+dc;
+    if(nr<0||nr>=SIZE||nc<0||nc>=SIZE) continue;
+    if(grid[nr][nc]!==color) return false;
+  }
+  const diags=[[-1,-1],[-1,1],[1,-1],[1,1]];
+  let oppCount=0, edgeCount=0;
+  for(const [dr,dc] of diags){
+    const nr=r+dr, nc=c+dc;
+    if(nr<0||nr>=SIZE||nc<0||nc>=SIZE){edgeCount++;continue;}
+    if(grid[nr][nc]!==color && grid[nr][nc]!==0) oppCount++;
+  }
+  return oppCount<=(edgeCount>0?0:1);
+}
+
+function getLegalMoves(color){
+  const opp=color===1?2:1;
+  const moves=[];
+  for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++){
+    if(grid[r][c]!==0) continue;
+    // Quick legality check
+    grid[r][c]=color;
+    let legal=true;
+    // Check if captures anything
+    let captures=false;
+    const dirs=[[-1,0],[1,0],[0,-1],[0,1]];
+    for(const [dr,dc] of dirs){
+      const nr=r+dr, nc=c+dc;
+      if(nr<0||nr>=SIZE||nc<0||nc>=SIZE) continue;
+      if(grid[nr][nc]===opp && !hasLiberty(nr,nc,opp)) captures=true;
+    }
+    // Check suicide
+    if(!hasLiberty(r,c,color) && !captures) legal=false;
+    // Check ko (simplified)
+    if(legal){
+      // Temporarily do the capture to check ko
+      const savedCaptures=[];
+      if(captures){
+        for(const [dr,dc] of dirs){
+          const nr=r+dr, nc=c+dc;
+          if(nr<0||nr>=SIZE||nc<0||nc>=SIZE) continue;
+          if(grid[nr][nc]===opp && !hasLiberty(nr,nc,opp)){
+            const group=getGroup(nr,nc,opp);
+            for(const [sr,sc] of group.stones){
+              savedCaptures.push([sr,sc]);
+              grid[sr][sc]=0;
+            }
+          }
+        }
+      }
+      const newBoard=boardString();
+      if(newBoard===prevBoardState) legal=false;
+      // Restore
+      for(const [sr,sc] of savedCaptures) grid[sr][sc]=opp;
+    }
+    grid[r][c]=0;
+    if(legal) moves.push([r,c]);
+  }
+  return moves;
+}
+
+function scoreMove(r,c,color){
+  const opp=color===1?2:1;
+  let score=0;
+  // Avoid filling own eyes
+  if(isEye(r,c,color)) return -100;
+  // Prefer capturing
+  grid[r][c]=color;
+  const dirs=[[-1,0],[1,0],[0,-1],[0,1]];
+  let captureCount=0;
+  for(const [dr,dc] of dirs){
+    const nr=r+dr, nc=c+dc;
+    if(nr<0||nr>=SIZE||nc<0||nc>=SIZE) continue;
+    if(grid[nr][nc]===opp && !hasLiberty(nr,nc,opp)){
+      const group=getGroup(nr,nc,opp);
+      captureCount+=group.stones.length;
+    }
+  }
+  grid[r][c]=0;
+  score+=captureCount*20;
+
+  // Prefer saving own groups in atari
+  grid[r][c]=color;
+  for(const [dr,dc] of dirs){
+    const nr=r+dr, nc=c+dc;
+    if(nr<0||nr>=SIZE||nc<0||nc>=SIZE) continue;
+    if(grid[nr][nc]===color){
+      const group=getGroup(nr,nc,color);
+      if(group.liberties>=2) score+=5;
+    }
+  }
+  grid[r][c]=0;
+
+  // Check if opponent neighbor in atari — we can capture next
+  for(const [dr,dc] of dirs){
+    const nr=r+dr, nc=c+dc;
+    if(nr<0||nr>=SIZE||nc<0||nc>=SIZE) continue;
+    if(grid[nr][nc]===opp){
+      const group=getGroup(nr,nc,opp);
+      if(group.liberties===2) score+=8;
+      if(group.liberties===1) score+=15;
+    }
+  }
+
+  // Proximity to existing stones
+  let nearOwn=0, nearOpp=0;
+  for(let dr=-2;dr<=2;dr++) for(let dc=-2;dc<=2;dc++){
+    if(dr===0&&dc===0) continue;
+    const nr=r+dr, nc=c+dc;
+    if(nr<0||nr>=SIZE||nc<0||nc>=SIZE) continue;
+    if(grid[nr][nc]===color) nearOwn++;
+    if(grid[nr][nc]===opp) nearOpp++;
+  }
+  score+=nearOwn*2+nearOpp*1.5;
+
+  // Edge penalty for early game
+  const totalStones=hist.length;
+  if(totalStones<SIZE*2){
+    if(r===0||r===SIZE-1||c===0||c===SIZE-1) score-=3;
+    const center=Math.floor(SIZE/2);
+    score+=(1-Math.abs(r-center)/center)+(1-Math.abs(c-center)/center);
+  }
+
+  return score;
+}
+
+// Simple random playout for Monte Carlo
+function randomPlayout(color){
+  // Save state
+  const savedGrid=grid.map(r=>[...r]);
+  const savedPrev=prevBoardState;
+  let currentColor=color;
+  let passes=0;
+  let moveCount=0;
+  const maxMoves=SIZE*SIZE*2;
+  while(passes<2 && moveCount<maxMoves){
+    const moves=getLegalMoves(currentColor);
+    // Filter out eyes
+    const goodMoves=moves.filter(([r,c])=>!isEye(r,c,currentColor));
+    const pool=goodMoves.length>0?goodMoves:moves;
+    if(pool.length===0){
+      passes++;
+      currentColor=currentColor===1?2:1;
+      moveCount++;
+      continue;
+    }
+    passes=0;
+    const [mr,mc]=pool[Math.floor(Math.random()*pool.length)];
+    const opp=currentColor===1?2:1;
+    grid[mr][mc]=currentColor;
+    // Capture
+    const dirs=[[-1,0],[1,0],[0,-1],[0,1]];
+    for(const [dr,dc] of dirs){
+      const nr=mr+dr, nc=mc+dc;
+      if(nr<0||nr>=SIZE||nc<0||nc>=SIZE) continue;
+      if(grid[nr][nc]===opp && !hasLiberty(nr,nc,opp)){
+        const group=getGroup(nr,nc,opp);
+        for(const [sr,sc] of group.stones) grid[sr][sc]=0;
+      }
+    }
+    currentColor=opp;
+    moveCount++;
+  }
+  // Score
+  let blackCount=0, whiteCount=0;
+  const visited=Array.from({length:SIZE},()=>Array(SIZE).fill(false));
+  for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++){
+    if(grid[r][c]===1) blackCount++;
+    else if(grid[r][c]===2) whiteCount++;
+  }
+  for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++){
+    if(grid[r][c]!==0||visited[r][c]) continue;
+    const region=[];
+    const border=new Set();
+    const stack=[[r,c]];
+    visited[r][c]=true;
+    while(stack.length){
+      const [cr,cc]=stack.pop();
+      region.push([cr,cc]);
+      const dirs=[[-1,0],[1,0],[0,-1],[0,1]];
+      for(const [dr,dc] of dirs){
+        const nr=cr+dr, nc=cc+dc;
+        if(nr<0||nr>=SIZE||nc<0||nc>=SIZE) continue;
+        if(grid[nr][nc]!==0) border.add(grid[nr][nc]);
+        else if(!visited[nr][nc]){visited[nr][nc]=true;stack.push([nr,nc]);}
+      }
+    }
+    if(border.size===1){
+      if([...border][0]===1) blackCount+=region.length;
+      else whiteCount+=region.length;
+    }
+  }
+  // Restore state
+  for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++) grid[r][c]=savedGrid[r][c];
+  prevBoardState=savedPrev;
+  return blackCount>(whiteCount+6.5)?1:2; // 1=black wins, 2=white wins
+}
+
+function aiMove(){
+  if(gameOver){aiThinking=false;return;}
+  const aiColor=playerIsBlack?2:1;
+  const moves=getLegalMoves(aiColor);
+  if(moves.length===0){
+    // AI passes
+    consecutivePasses++;
+    const v=blackTurn?1:2;
+    hist.push({r:-1,c:-1,v,captured:[],pass:true,prevBoard:boardString()});
+    if(consecutivePasses>=2){endGame();aiThinking=false;return;}
+    blackTurn=!blackTurn;
+    updateStatus();
+    draw();
+    aiThinking=false;
+    return;
+  }
+
+  let bestMove=null;
+
+  if(difficulty==='easy'){
+    // Heuristic scoring with randomness — not too weak
+    const scored=moves.map(([r,c])=>({r,c,s:scoreMove(r,c,aiColor)+Math.random()*8}));
+    scored.sort((a,b)=>b.s-a.s);
+    // Pick from top 3
+    const pool=scored.slice(0,Math.min(3,scored.length));
+    const pick=pool[Math.floor(Math.random()*pool.length)];
+    bestMove=[pick.r,pick.c];
+  } else if(difficulty==='medium'){
+    let bestScore=-Infinity;
+    for(const [r,c] of moves){
+      const s=scoreMove(r,c,aiColor);
+      if(s>bestScore){bestScore=s;bestMove=[r,c];}
+    }
+  } else {
+    // Hard: Monte Carlo
+    const numPlayouts=SIZE<=9?80:SIZE<=13?40:20;
+    // Pre-filter to top candidates by heuristic
+    const scored=moves.map(([r,c])=>({r,c,s:scoreMove(r,c,aiColor)}));
+    scored.sort((a,b)=>b.s-a.s);
+    const candidates=scored.slice(0,Math.min(20,scored.length));
+
+    let bestWins=-1;
+    for(const cand of candidates){
+      // Place the move
+      const prevState=boardString();
+      grid[cand.r][cand.c]=aiColor;
+      const opp=aiColor===1?2:1;
+      // Capture
+      const dirs=[[-1,0],[1,0],[0,-1],[0,1]];
+      const savedCaps=[];
+      for(const [dr,dc] of dirs){
+        const nr=cand.r+dr, nc=cand.c+dc;
+        if(nr<0||nr>=SIZE||nc<0||nc>=SIZE) continue;
+        if(grid[nr][nc]===opp && !hasLiberty(nr,nc,opp)){
+          const group=getGroup(nr,nc,opp);
+          for(const [sr,sc] of group.stones){savedCaps.push([sr,sc,opp]);grid[sr][sc]=0;}
+        }
+      }
+
+      let wins=0;
+      for(let i=0;i<numPlayouts;i++){
+        const winner=randomPlayout(opp);
+        if(winner===aiColor) wins++;
+      }
+
+      // Restore
+      grid[cand.r][cand.c]=0;
+      for(const [sr,sc,sv] of savedCaps) grid[sr][sc]=sv;
+
+      if(wins>bestWins){bestWins=wins;bestMove=[cand.r,cand.c];}
+    }
+  }
+
+  if(bestMove){
+    placeStone(bestMove[0],bestMove[1]);
+  }
+  aiThinking=false;
+  // Check if AI should pass (no good moves)
+  if(!bestMove && !gameOver){
+    consecutivePasses++;
+    const v=blackTurn?1:2;
+    hist.push({r:-1,c:-1,v,captured:[],pass:true,prevBoard:boardString()});
+    if(consecutivePasses>=2){endGame();aiThinking=false;return;}
+    blackTurn=!blackTurn;
+    updateStatus();draw();
+    aiThinking=false;
+  }
+}
+
+// --- Undo ---
+function undo(){
+  if(replayMode) return;
+  if(!undoAllowed||gameOver||!hist.length||aiThinking) return;
+  stopFireworks();
+  if(mode==='ai'){
+    // Undo two moves (AI + player)
+    for(let i=0;i<2&&hist.length>0;i++){
+      const last=hist.pop();
+      if(last.pass){
+        consecutivePasses=Math.max(0,consecutivePasses-1);
+      } else {
+        grid[last.r][last.c]=0;
+        // Restore captured stones
+        const opp=last.v===1?2:1;
+        for(const [cr,cc] of last.captured){
+          grid[cr][cc]=opp;
+          captures[last.v]--;
+        }
+      }
+      blackTurn=!blackTurn;
+    }
+  } else {
+    const last=hist.pop();
+    if(last.pass){
+      consecutivePasses=Math.max(0,consecutivePasses-1);
+    } else {
+      grid[last.r][last.c]=0;
+      const opp=last.v===1?2:1;
+      for(const [cr,cc] of last.captured){
+        grid[cr][cc]=opp;
+        captures[last.v]--;
+      }
+    }
+    blackTurn=!blackTurn;
+  }
+  // Restore prevBoardState
+  if(hist.length>0){
+    const prev=hist[hist.length-1];
+    prevBoardState=prev.prevBoard||null;
+  } else {
+    prevBoardState=null;
+  }
+  gameOver=false;
+  updateStatus();
+  draw();
+}
+
+// --- Fireworks ---
+let fwCanvas,fwCtx,fwAnim;
+const fwParticles=[];
+
+function startFireworks(){
+  stopFireworks();
+  fwCanvas=document.createElement('canvas');
+  fwCanvas.className='firework-canvas';
+  fwCanvas.id='fireworkCanvas';
+  fwCanvas.width=window.innerWidth;
+  fwCanvas.height=window.innerHeight;
+  document.body.appendChild(fwCanvas);
+  fwCtx=fwCanvas.getContext('2d');
+  fwParticles.length=0;
+  let count=0;
+  function launchBurst(){
+    if(count>30)return;
+    count++;
+    const side=Math.random()<0.5;
+    const cx=side?Math.random()*fwCanvas.width*0.25+20:fwCanvas.width*0.75+Math.random()*fwCanvas.width*0.25-20;
+    const cy=Math.random()*fwCanvas.height*0.5+50;
+    const colors=['#ff6b6b','#ffa500','#ffd700','#48d1cc','#ff69b4','#7b68ee','#00ff7f','#ff4500'];
+    const color=colors[Math.floor(Math.random()*colors.length)];
+    for(let i=0;i<30;i++){
+      const angle=Math.random()*Math.PI*2;
+      const speed=Math.random()*3+1;
+      fwParticles.push({x:cx,y:cy,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,life:1,decay:Math.random()*0.015+0.008,color:color,size:Math.random()*3+1});
+    }
+    setTimeout(launchBurst,300+Math.random()*400);
+  }
+  launchBurst();
+  function animate(){
+    fwCtx.clearRect(0,0,fwCanvas.width,fwCanvas.height);
+    for(let i=fwParticles.length-1;i>=0;i--){
+      const p=fwParticles[i];
+      p.x+=p.vx;p.y+=p.vy;p.vy+=0.03;p.life-=p.decay;
+      if(p.life<=0){fwParticles.splice(i,1);continue;}
+      fwCtx.globalAlpha=p.life;fwCtx.fillStyle=p.color;
+      fwCtx.beginPath();fwCtx.arc(p.x,p.y,p.size,0,Math.PI*2);fwCtx.fill();
+    }
+    fwCtx.globalAlpha=1;
+    fwAnim=requestAnimationFrame(animate);
+  }
+  animate();
+}
+
+function stopFireworks(){
+  if(fwAnim){cancelAnimationFrame(fwAnim);fwAnim=null;}
+  const c=document.getElementById('fireworkCanvas');
+  if(c)c.remove();
+  fwParticles.length=0;
+}
+
+// --- Replay ---
+let replayMode=false, replayIndex=0;
+
+function enterReplay(){
+  if(!gameOver||!hist.length)return;
+  replayMode=true;
+  replayIndex=0;
+  document.getElementById('replayBar').style.display='flex';
+  document.getElementById('reviewBtn').style.display='none';
+  replayDraw();
+}
+
+function exitReplay(){
+  replayMode=false;
+  document.getElementById('replayBar').style.display='none';
+  document.getElementById('reviewBtn').style.display='inline-block';
+  // Rebuild final board state
+  grid=Array.from({length:SIZE},()=>Array(SIZE).fill(0));
+  for(let i=0;i<hist.length;i++){
+    const m=hist[i];
+    if(m.r<0)continue;
+    grid[m.r][m.c]=m.v;
+    if(m.captured)for(const [cr,cc] of m.captured) grid[cr][cc]=0;
+  }
+  draw();
+}
+
+function replayDraw(){
+  grid=Array.from({length:SIZE},()=>Array(SIZE).fill(0));
+  for(let i=0;i<replayIndex;i++){
+    const m=hist[i];
+    if(m.r<0)continue;
+    grid[m.r][m.c]=m.v;
+    if(m.captured)for(const [cr,cc] of m.captured) grid[cr][cc]=0;
+  }
+  draw();
+  document.getElementById('replayInfo').textContent=replayIndex+'/'+hist.length;
+  statusEl.textContent='复盘 - 第'+replayIndex+'步';
+  statusEl.className='';
+}
+
+function replayFirst(){if(!replayMode)return;replayIndex=0;replayDraw();}
+function replayPrev(){if(!replayMode||replayIndex<=0)return;replayIndex--;replayDraw();}
+function replayNext(){if(!replayMode||replayIndex>=hist.length)return;replayIndex++;replayDraw();}
+function replayLast(){if(!replayMode)return;replayIndex=hist.length;replayDraw();}
+
+// --- Init ---
+restart();
+</script>
+</body>
+</html>

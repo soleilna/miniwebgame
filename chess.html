@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+<title>象棋 - soleilna's games</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;background:#faf8f5;font-family:'Segoe UI',sans-serif}
+h1{font-size:28px;color:#444;margin-bottom:8px}
+#status{font-size:16px;color:#666;margin-bottom:12px;height:auto;min-height:24px;transition:all 0.3s}
+#status.result{font-size:22px;font-weight:bold;background:linear-gradient(135deg,#ff6b6b,#ffa500);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;letter-spacing:3px}
+canvas#board{border-radius:8px;box-shadow:0 4px 20px rgba(0,0,0,.08);cursor:pointer}
+.btns{margin-top:14px;display:flex;gap:12px}
+.btns button{padding:8px 24px;border:none;border-radius:8px;font-size:14px;cursor:pointer;transition:background .2s}
+#restartBtn{background:#c0392b;color:#fff}
+#restartBtn:hover{background:#a93226}
+#undoBtn{background:#eee;color:#555}
+#undoBtn:hover{background:#ddd}
+a.back{position:fixed;top:16px;left:16px;z-index:100;text-decoration:none;background:#fff;border-radius:8px;padding:6px 14px;box-shadow:0 2px 8px rgba(0,0,0,.1);font-size:14px;color:#555;transition:background .2s}
+a.back:hover{background:#f0f0f0}
+#board-wrap{position:relative;display:inline-block}
+.firework-canvas{position:fixed;top:0;left:0;width:100vw;height:100vh;pointer-events:none;z-index:999}
+.mode-select{margin-bottom:10px;display:flex;gap:8px;align-items:center;font-size:14px;color:#555}
+.mode-select button{padding:5px 16px;border:1px solid #ccc;border-radius:6px;background:#fff;font-size:13px;cursor:pointer;transition:all .2s}
+.mode-select button.active{background:#2196F3;color:#fff;border-color:#2196F3}
+.diff-select{margin-bottom:10px;display:flex;gap:8px;align-items:center;font-size:14px;color:#555}
+.diff-select button{padding:5px 14px;border:1px solid #ccc;border-radius:6px;background:#fff;font-size:13px;cursor:pointer;transition:all .2s}
+.diff-select button.active{background:#FF9800;color:#fff;border-color:#FF9800}
+.replay-bar{display:none;gap:8px;align-items:center;margin-top:10px;font-size:14px;color:#555}
+.replay-bar button{padding:6px 14px;border:1px solid #ccc;border-radius:6px;background:#fff;font-size:14px;cursor:pointer;transition:all .2s}
+.replay-bar button:hover{background:#f0f0f0}
+.replay-bar .step-info{min-width:60px;text-align:center;font-weight:600}
+</style>
+</head>
+<body>
+<a class="back" href="index.html">← 首页</a>
+<h1>♟️ 象棋</h1>
+<div class="mode-select">
+  <span>模式：</span>
+  <button id="modeHuman" class="active" onclick="setMode('human')">双人对战</button>
+  <button id="modeAI" onclick="setMode('ai')">人机对战</button>
+</div>
+<div class="diff-select" id="diffRow" style="display:none">
+  <span>难度：</span>
+  <button id="diffEasy" class="active" onclick="setDiff('easy')">简单</button>
+  <button id="diffMed" onclick="setDiff('medium')">中级</button>
+  <button id="diffHard" onclick="setDiff('hard')">高手</button>
+</div>
+<div class="diff-select">
+  <span>悔棋：</span>
+  <button class="active" id="undoOff" onclick="setUndoAllow(false)">禁止</button>
+  <button id="undoOn" onclick="setUndoAllow(true)">允许</button>
+</div>
+<div id="status">红方走棋</div>
+<div id="board-wrap">
+  <canvas id="board"></canvas>
+</div>
+<div class="btns">
+  <button id="undoBtn" onclick="undo()">悔棋</button>
+  <button id="restartBtn" onclick="restart()">重新开始</button>
+  <button id="reviewBtn" style="background:#9b59b6;color:#fff;display:none" onclick="enterReplay()">复盘</button>
+</div>
+<div class="replay-bar" id="replayBar">
+  <button onclick="replayFirst()">⏮</button>
+  <button onclick="replayPrev()">◀</button>
+  <span class="step-info" id="replayInfo">0/0</span>
+  <button onclick="replayNext()">▶</button>
+  <button onclick="replayLast()">⏭</button>
+  <button onclick="exitReplay()">退出复盘</button>
+</div>
+<script>
+const COLS=9,ROWS=10,CELL=56,PAD=40;
+const W=PAD*2+CELL*(COLS-1),H=PAD*2+CELL*(ROWS-1);
+const cvs=document.getElementById('board');
+cvs.width=W;cvs.height=H;
+const ctx=cvs.getContext('2d');
+const statusEl=document.getElementById('status');
+const boardWrap=document.getElementById('board-wrap');
+
+const INIT=[
+  ['bR','bN','bB','bA','bK','bA','bB','bN','bR'],
+  [null,null,null,null,null,null,null,null,null],
+  [null,'bC',null,null,null,null,null,'bC',null],
+  ['bP',null,'bP',null,'bP',null,'bP',null,'bP'],
+  [null,null,null,null,null,null,null,null,null],
+  [null,null,null,null,null,null,null,null,null],
+  ['rP',null,'rP',null,'rP',null,'rP',null,'rP'],
+  [null,'rC',null,null,null,null,null,'rC',null],
+  [null,null,null,null,null,null,null,null,null],
+  ['rR','rN','rB','rA','rK','rA','rB','rN','rR']
+];
+const NAMES={K:'帅',A:'仕',B:'相',N:'馬',R:'車',C:'炮',P:'兵'};
+const NAMESB={K:'将',A:'士',B:'象',N:'馬',R:'車',C:'炮',P:'卒'};
+
+let board,selected,redTurn,gameOver,history;
+let lastMove=null;
+let mode='human',difficulty='easy',aiThinking=false;
+let animData=null;
+let undoAllowed=false;
+
+function setMode(m){mode=m;document.getElementById('modeHuman').className=m==='human'?'active':'';document.getElementById('modeAI').className=m==='ai'?'active':'';document.getElementById('diffRow').style.display=m==='ai'?'flex':'none';restart();}
+function setDiff(d){difficulty=d;document.getElementById('diffEasy').className=d==='easy'?'active':'';document.getElementById('diffMed').className=d==='medium'?'active':'';document.getElementById('diffHard').className=d==='hard'?'active':'';restart();}
+function setUndoAllow(v){undoAllowed=v;document.getElementById('undoOn').className=v?'active':'';document.getElementById('undoOff').className=v?'':'active';}
+
+function restart(){
+  board=INIT.map(r=>r.map(c=>c?{color:c[0],type:c[1]}:null));
+  selected=null;redTurn=true;gameOver=false;history=[];aiThinking=false;
+  lastMove=null;stopFireworks();
+  replayMode=false;document.getElementById('replayBar').style.display='none';document.getElementById('reviewBtn').style.display='none';
+  statusEl.textContent='红方走棋';
+  statusEl.className='';
+  draw();
+}
+
+function px(c){return PAD+c*CELL}
+function py(r){return PAD+r*CELL}
+
+function draw(){
+  ctx.fillStyle='#f0d9a0';ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='#6b4c2a';ctx.lineWidth=1.5;
+  for(let r=0;r<ROWS;r++){ctx.beginPath();ctx.moveTo(px(0),py(r));ctx.lineTo(px(COLS-1),py(r));ctx.stroke();}
+  for(let c=0;c<COLS;c++){
+    ctx.beginPath();ctx.moveTo(px(c),py(0));ctx.lineTo(px(c),py(4));ctx.stroke();
+    ctx.beginPath();ctx.moveTo(px(c),py(5));ctx.lineTo(px(c),py(9));ctx.stroke();
+  }
+  // palace diagonals
+  ctx.beginPath();ctx.moveTo(px(3),py(0));ctx.lineTo(px(5),py(2));ctx.stroke();
+  ctx.beginPath();ctx.moveTo(px(5),py(0));ctx.lineTo(px(3),py(2));ctx.stroke();
+  ctx.beginPath();ctx.moveTo(px(3),py(7));ctx.lineTo(px(5),py(9));ctx.stroke();
+  ctx.beginPath();ctx.moveTo(px(5),py(7));ctx.lineTo(px(3),py(9));ctx.stroke();
+  // river
+  ctx.fillStyle='#f0d9a0';ctx.fillRect(px(0)+1,py(4)+1,px(COLS-1)-px(0)-2,CELL-2);
+  ctx.font='bold 20px serif';ctx.fillStyle='#6b4c2a';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText('楚 河',px(2),py(4)+CELL/2);ctx.fillText('漢 界',px(6),py(4)+CELL/2);
+
+  // highlight last move origin (light mark on empty square)
+  if(lastMove){
+    ctx.fillStyle='rgba(200,180,100,0.18)';
+    ctx.beginPath();ctx.arc(px(lastMove.fc),py(lastMove.fr),CELL/2-2,0,Math.PI*2);ctx.fill();
+  }
+  // pieces
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+    const p=board[r][c];if(!p)continue;
+    const x=px(c),y=py(r);
+    const isTarget=lastMove&&lastMove.tr===r&&lastMove.tc===c;
+    // highlight selected
+    if(selected&&selected.r===r&&selected.c===c){
+      ctx.fillStyle='rgba(255,255,0,0.3)';ctx.beginPath();ctx.arc(x,y,CELL/2-2,0,Math.PI*2);ctx.fill();
+    } else if(isTarget){
+      ctx.fillStyle=p.color==='r'?'rgba(200,60,40,0.1)':'rgba(100,100,100,0.1)';ctx.beginPath();ctx.arc(x,y,CELL/2-2,0,Math.PI*2);ctx.fill();
+    }
+    // piece circle
+    ctx.beginPath();ctx.arc(x,y,22,0,Math.PI*2);
+    ctx.fillStyle='#faebd7';ctx.fill();
+    if(isTarget){
+      ctx.strokeStyle=p.color==='r'?'#e8a0a0':'#aaaaaa';ctx.lineWidth=3;
+    } else {
+      ctx.strokeStyle=p.color==='r'?'#c0392b':'#222';ctx.lineWidth=2;
+    }
+    ctx.stroke();
+    // piece text
+    const name=p.color==='r'?NAMES[p.type]:NAMESB[p.type];
+    ctx.font='bold 20px serif';ctx.fillStyle=p.color==='r'?'#c0392b':'#222';
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(name,x,y);
+  }
+  // valid move dots
+  if(selected){
+    for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+      if(isValidMove(selected.r,selected.c,r,c)){
+        ctx.beginPath();ctx.arc(px(c),py(r),6,0,Math.PI*2);
+        ctx.fillStyle=board[r][c]?'rgba(255,0,0,0.4)':'rgba(0,180,0,0.4)';ctx.fill();
+      }
+    }
+  }
+}
+
+cvs.addEventListener('click',e=>{
+  if(animData)return;
+  if(replayMode)return;
+  if(gameOver||aiThinking)return;
+  if(mode==='ai'&&!redTurn)return;
+  const rect=cvs.getBoundingClientRect();
+  const mx=(e.clientX-rect.left)*(cvs.width/rect.width);
+  const my=(e.clientY-rect.top)*(cvs.height/rect.height);
+  const c=Math.round((mx-PAD)/CELL),r=Math.round((my-PAD)/CELL);
+  if(r<0||r>=ROWS||c<0||c>=COLS)return;
+  handleClick(r,c);
+});
+
+function handleClick(r,c){
+  const p=board[r][c];
+  const myColor=redTurn?'r':'b';
+  if(selected){
+    if(p&&p.color===myColor){selected={r,c};draw();return;}
+    if(isValidMove(selected.r,selected.c,r,c)){
+      doMove(selected.r,selected.c,r,c);
+      selected=null;
+    }
+  } else {
+    if(p&&p.color===myColor){selected={r,c};draw();}
+  }
+}
+
+function doMove(fr,fc,tr,tc){
+  const captured=board[tr][tc];
+  const piece=board[fr][fc];
+  history.push({fr,fc,tr,tc,captured});
+  lastMove={fr,fc,tr,tc};
+  // Start animation
+  animData={piece,fr,fc,tr,tc,captured,start:performance.now()};
+  board[fr][fc]=null; // remove from source immediately for drawing
+  animateMove();
+}
+
+function animateMove(){
+  const dur=200;
+  const now=performance.now();
+  const t=Math.min((now-animData.start)/dur,1);
+  const ease=1-Math.pow(1-t,3); // ease-out cubic
+  draw();
+  // Draw the moving piece at interpolated position
+  const sx=px(animData.fc),sy=py(animData.fr);
+  const ex=px(animData.tc),ey=py(animData.tr);
+  const cx=sx+(ex-sx)*ease, cy=sy+(ey-sy)*ease;
+  const p=animData.piece;
+  ctx.beginPath();ctx.arc(cx,cy,22,0,Math.PI*2);
+  ctx.fillStyle='#faebd7';ctx.fill();
+  ctx.strokeStyle=p.color==='r'?'#c0392b':'#222';ctx.lineWidth=2;ctx.stroke();
+  const name=p.color==='r'?NAMES[p.type]:NAMESB[p.type];
+  ctx.font='bold 20px serif';ctx.fillStyle=p.color==='r'?'#c0392b':'#222';
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(name,cx,cy);
+
+  if(t<1){
+    requestAnimationFrame(animateMove);
+  } else {
+    // Animation complete - finalize
+    const ad=animData;
+    animData=null;
+    board[ad.tr][ad.tc]=ad.piece;
+    if(ad.captured&&ad.captured.type==='K'){
+      gameOver=true;
+      const winner=ad.captured.color==='b'?'红方':'黑方';
+      statusEl.textContent=winner+'获胜！';
+      statusEl.className='result';
+      draw();showVictory(winner+'获胜！');
+      document.getElementById('reviewBtn').style.display='inline-block';
+      return;
+    }
+    redTurn=!redTurn;
+    statusEl.textContent=redTurn?'红方走棋':'黑方走棋';
+    draw();
+    if(!gameOver&&mode==='ai'&&!redTurn){aiThinking=true;statusEl.textContent='AI思考中...';setTimeout(aiMove,400);}
+  }
+}
+
+function showVictory(text){
+  startFireworks();
+}
+
+let fwCanvas,fwCtx,fwAnim;
+const fwParticles=[];
+
+function startFireworks(){
+  stopFireworks();
+  fwCanvas=document.createElement('canvas');
+  fwCanvas.className='firework-canvas';
+  fwCanvas.id='fireworkCanvas';
+  fwCanvas.width=window.innerWidth;
+  fwCanvas.height=window.innerHeight;
+  document.body.appendChild(fwCanvas);
+  fwCtx=fwCanvas.getContext('2d');
+  fwParticles.length=0;
+  let count=0;
+  function launchBurst(){
+    if(count>30)return;
+    count++;
+    const side=Math.random()<0.5;
+    const cx=side?Math.random()*fwCanvas.width*0.25+20:fwCanvas.width*0.75+Math.random()*fwCanvas.width*0.25-20;
+    const cy=Math.random()*fwCanvas.height*0.5+50;
+    const colors=['#ff6b6b','#ffa500','#ffd700','#48d1cc','#ff69b4','#7b68ee','#00ff7f','#ff4500'];
+    const color=colors[Math.floor(Math.random()*colors.length)];
+    for(let i=0;i<30;i++){
+      const angle=Math.random()*Math.PI*2;
+      const speed=Math.random()*3+1;
+      fwParticles.push({x:cx,y:cy,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,life:1,decay:Math.random()*0.015+0.008,color:color,size:Math.random()*3+1});
+    }
+    setTimeout(launchBurst,300+Math.random()*400);
+  }
+  launchBurst();
+  function animate(){
+    fwCtx.clearRect(0,0,fwCanvas.width,fwCanvas.height);
+    for(let i=fwParticles.length-1;i>=0;i--){
+      const p=fwParticles[i];
+      p.x+=p.vx;p.y+=p.vy;p.vy+=0.03;p.life-=p.decay;
+      if(p.life<=0){fwParticles.splice(i,1);continue;}
+      fwCtx.globalAlpha=p.life;fwCtx.fillStyle=p.color;
+      fwCtx.beginPath();fwCtx.arc(p.x,p.y,p.size,0,Math.PI*2);fwCtx.fill();
+    }
+    fwCtx.globalAlpha=1;
+    fwAnim=requestAnimationFrame(animate);
+  }
+  animate();
+}
+
+function stopFireworks(){
+  if(fwAnim){cancelAnimationFrame(fwAnim);fwAnim=null;}
+  const c=document.getElementById('fireworkCanvas');
+  if(c)c.remove();
+  fwParticles.length=0;
+}
+
+function isValidMove(fr,fc,tr,tc){
+  if(fr===tr&&fc===tc)return false;
+  const piece=board[fr][fc];if(!piece)return false;
+  const target=board[tr][tc];
+  if(target&&target.color===piece.color)return false;
+  const color=piece.color,type=piece.type;
+  const dr=tr-fr,dc=tc-fc;
+  switch(type){
+    case'K':return validK(fr,fc,tr,tc,color);
+    case'A':return validA(fr,fc,tr,tc,color);
+    case'B':return validB(fr,fc,tr,tc,color);
+    case'N':return validN(fr,fc,tr,tc);
+    case'R':return validR(fr,fc,tr,tc);
+    case'C':return validC(fr,fc,tr,tc);
+    case'P':return validP(fr,fc,tr,tc,color);
+  }
+  return false;
+}
+
+function validK(fr,fc,tr,tc,color){
+  // flying general
+  if(fc===tc&&board[fr][fc].type==='K'){
+    let otherK=null;
+    for(let r=0;r<ROWS;r++){if(board[r][tc]&&board[r][tc].type==='K'&&r!==fr){otherK=r;break;}}
+    if(otherK===tr){
+      let blocked=false;
+      const minR=Math.min(fr,tr),maxR=Math.max(fr,tr);
+      for(let r=minR+1;r<maxR;r++){if(board[r][fc]){blocked=true;break;}}
+      if(!blocked)return true;
+    }
+  }
+  if(Math.abs(tr-fr)+Math.abs(tc-fc)!==1)return false;
+  if(tc<3||tc>5)return false;
+  if(color==='r')return tr>=7&&tr<=9;
+  return tr>=0&&tr<=2;
+}
+
+function validA(fr,fc,tr,tc,color){
+  if(Math.abs(tr-fr)!==1||Math.abs(tc-fc)!==1)return false;
+  if(tc<3||tc>5)return false;
+  if(color==='r')return tr>=7&&tr<=9;
+  return tr>=0&&tr<=2;
+}
+
+function validB(fr,fc,tr,tc,color){
+  if(Math.abs(tr-fr)!==2||Math.abs(tc-fc)!==2)return false;
+  const mr=(fr+tr)/2,mc=(fc+tc)/2;
+  if(board[mr][mc])return false;
+  if(color==='r')return tr>=5;
+  return tr<=4;
+}
+
+function validN(fr,fc,tr,tc){
+  const dr=tr-fr,dc=tc-fc;
+  if(Math.abs(dr)===2&&Math.abs(dc)===1){if(board[fr+dr/2][fc])return false;return true;}
+  if(Math.abs(dr)===1&&Math.abs(dc)===2){if(board[fr][fc+dc/2])return false;return true;}
+  return false;
+}
+
+function validR(fr,fc,tr,tc){
+  if(fr!==tr&&fc!==tc)return false;
+  let cnt=0;
+  if(fr===tr){const min=Math.min(fc,tc),max=Math.max(fc,tc);for(let c=min+1;c<max;c++)if(board[fr][c])cnt++;}
+  else{const min=Math.min(fr,tr),max=Math.max(fr,tr);for(let r=min+1;r<max;r++)if(board[r][fc])cnt++;}
+  return cnt===0;
+}
+
+function validC(fr,fc,tr,tc){
+  if(fr!==tr&&fc!==tc)return false;
+  let cnt=0;
+  if(fr===tr){const min=Math.min(fc,tc),max=Math.max(fc,tc);for(let c=min+1;c<max;c++)if(board[fr][c])cnt++;}
+  else{const min=Math.min(fr,tr),max=Math.max(fr,tr);for(let r=min+1;r<max;r++)if(board[r][fc])cnt++;}
+  if(board[tr][tc])return cnt===1;
+  return cnt===0;
+}
+
+function validP(fr,fc,tr,tc,color){
+  const dr=tr-fr,dc=tc-fc;
+  if(Math.abs(dr)+Math.abs(dc)!==1)return false;
+  if(color==='r'){
+    if(fr>=5){return dc===0&&dr===-1;}
+    else{return(dc===0&&dr===-1)||(Math.abs(dc)===1&&dr===0);}
+  } else {
+    if(fr<=4){return dc===0&&dr===1;}
+    else{return(dc===0&&dr===1)||(Math.abs(dc)===1&&dr===0);}
+  }
+}
+
+// --- AI ---
+const PIECE_VALUE={K:10000,R:900,C:450,N:400,B:200,A:200,P:100};
+function getPawnValue(r,color){
+  if(color==='r')return r<=4?100:50;
+  return r>=5?100:50;
+}
+
+function getAllMoves(color){
+  const moves=[];
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+    const p=board[r][c];if(!p||p.color!==color)continue;
+    for(let tr=0;tr<ROWS;tr++)for(let tc=0;tc<COLS;tc++){
+      if(isValidMove(r,c,tr,tc))moves.push({fr:r,fc:c,tr,tc});
+    }
+  }
+  return moves;
+}
+
+function evalBoard(){
+  let score=0;
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+    const p=board[r][c];if(!p)continue;
+    let v=p.type==='P'?getPawnValue(r,p.color):PIECE_VALUE[p.type];
+    // positional bonus: center control
+    v+=p.type!=='K'&&p.type!=='A'&&p.type!=='B'?(4-Math.abs(c-4))*2:0;
+    score+=p.color==='b'?v:-v;
+  }
+  return score;
+}
+
+function makeMove(fr,fc,tr,tc){
+  const cap=board[tr][tc];board[tr][tc]=board[fr][fc];board[fr][fc]=null;return cap;
+}
+function unmakeMove(fr,fc,tr,tc,cap){board[fr][fc]=board[tr][tc];board[tr][tc]=cap;}
+
+function aiMove(){
+  if(gameOver)return;
+  const moves=getAllMoves('b');
+  if(!moves.length){gameOver=true;statusEl.textContent='红方获胜！';showVictory('红方获胜！');document.getElementById('reviewBtn').style.display='inline-block';aiThinking=false;return;}
+  let best=null;
+  if(difficulty==='easy'){
+    best=moves[Math.floor(Math.random()*moves.length)];
+  } else if(difficulty==='medium'){
+    let bestScore=-Infinity;
+    for(const m of moves){
+      const cap=makeMove(m.fr,m.fc,m.tr,m.tc);
+      const s=evalBoard();
+      unmakeMove(m.fr,m.fc,m.tr,m.tc,cap);
+      if(s>bestScore){bestScore=s;best=m;}
+    }
+  } else {
+    // hard: minimax depth 2
+    let bestScore=-Infinity;
+    for(const m of moves){
+      const cap=makeMove(m.fr,m.fc,m.tr,m.tc);
+      if(cap&&cap.type==='K'){unmakeMove(m.fr,m.fc,m.tr,m.tc,cap);best=m;break;}
+      const s=minimax(2,false,-Infinity,Infinity);
+      unmakeMove(m.fr,m.fc,m.tr,m.tc,cap);
+      if(s>bestScore){bestScore=s;best=m;}
+    }
+    if(!best)best=moves[0];
+  }
+  aiThinking=false;
+  doMove(best.fr,best.fc,best.tr,best.tc);
+}
+
+function minimax(depth,isMax,alpha,beta){
+  if(depth===0)return evalBoard();
+  const color=isMax?'b':'r';
+  const moves=getAllMoves(color);
+  if(!moves.length)return isMax?-99999:99999;
+  if(isMax){
+    let val=-Infinity;
+    for(const m of moves){
+      const cap=makeMove(m.fr,m.fc,m.tr,m.tc);
+      if(cap&&cap.type==='K'){unmakeMove(m.fr,m.fc,m.tr,m.tc,cap);return 99999;}
+      val=Math.max(val,minimax(depth-1,false,alpha,beta));
+      unmakeMove(m.fr,m.fc,m.tr,m.tc,cap);
+      alpha=Math.max(alpha,val);if(beta<=alpha)break;
+    }
+    return val;
+  } else {
+    let val=Infinity;
+    for(const m of moves){
+      const cap=makeMove(m.fr,m.fc,m.tr,m.tc);
+      if(cap&&cap.type==='K'){unmakeMove(m.fr,m.fc,m.tr,m.tc,cap);return -99999;}
+      val=Math.min(val,minimax(depth-1,true,alpha,beta));
+      unmakeMove(m.fr,m.fc,m.tr,m.tc,cap);
+      beta=Math.min(beta,val);if(beta<=alpha)break;
+    }
+    return val;
+  }
+}
+
+function undo(){
+  if(!undoAllowed||gameOver||!history.length||aiThinking)return;
+  if(mode==='ai'){
+    if(history.length>=2){
+      for(let i=0;i<2;i++){const m=history.pop();board[m.fr][m.fc]=board[m.tr][m.tc];board[m.tr][m.tc]=m.captured;}
+      redTurn=true;
+    } else {
+      const m=history.pop();board[m.fr][m.fc]=board[m.tr][m.tc];board[m.tr][m.tc]=m.captured;redTurn=true;
+    }
+  } else {
+    const m=history.pop();board[m.fr][m.fc]=board[m.tr][m.tc];board[m.tr][m.tc]=m.captured;redTurn=!redTurn;
+  }
+  selected=null;statusEl.textContent=redTurn?'红方走棋':'黑方走棋';draw();
+}
+
+
+// --- Replay ---
+let replayMode=false, replayIndex=0, savedBoard=null;
+
+function enterReplay(){
+  if(!gameOver||!history.length)return;
+  replayMode=true;
+  replayIndex=0;
+  // Rebuild from initial position
+  document.getElementById('replayBar').style.display='flex';
+  document.getElementById('reviewBtn').style.display='none';
+  replayDraw();
+}
+
+function exitReplay(){
+  replayMode=false;
+  document.getElementById('replayBar').style.display='none';
+  document.getElementById('reviewBtn').style.display='inline-block';
+  // Restore final game state
+  board=INIT.map(r=>r.map(c=>c?{color:c[0],type:c[1]}:null));
+  for(let i=0;i<history.length;i++){
+    const m=history[i];
+    board[m.tr][m.tc]=board[m.fr][m.fc];
+    board[m.fr][m.fc]=null;
+  }
+  lastMove=history.length?history[history.length-1]:null;
+  if(lastMove)lastMove={fr:lastMove.fr,fc:lastMove.fc,tr:lastMove.tr,tc:lastMove.tc};
+  draw();
+}
+
+function replayDraw(){
+  // Rebuild board up to replayIndex
+  const tempBoard=INIT.map(r=>r.map(c=>c?{color:c[0],type:c[1]}:null));
+  let lm=null;
+  for(let i=0;i<replayIndex;i++){
+    const m=history[i];
+    tempBoard[m.tr][m.tc]=tempBoard[m.fr][m.fc];
+    tempBoard[m.fr][m.fc]=null;
+    lm=m;
+  }
+  // Temporarily swap board and lastMove for drawing
+  const ob=board, olm=lastMove;
+  board=tempBoard;
+  lastMove=lm?{fr:lm.fr,fc:lm.fc,tr:lm.tr,tc:lm.tc}:null;
+  selected=null;
+  draw();
+  board=ob;
+  lastMove=olm;
+  document.getElementById('replayInfo').textContent=replayIndex+'/'+history.length;
+  statusEl.textContent='复盘 - 第'+replayIndex+'步';
+  statusEl.className='';
+}
+
+function replayFirst(){if(!replayMode)return;replayIndex=0;replayDraw();}
+function replayPrev(){if(!replayMode||replayIndex<=0)return;replayIndex--;replayDraw();}
+function replayNext(){if(!replayMode||replayIndex>=history.length)return;replayIndex++;replayDraw();}
+function replayLast(){if(!replayMode)return;replayIndex=history.length;replayDraw();}
+
+restart();
+</script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<title>soleilna's games</title>
+<link href="https://fonts.googleapis.com/css2?family=Pacifico&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#faf8f5;font-family:'Segoe UI',sans-serif}
+h1{font-family:'Pacifico',cursive;font-size:42px;color:#444;margin-bottom:48px;text-align:center}
+.cards{display:flex;gap:32px;flex-wrap:wrap;justify-content:center;padding:0 20px}
+.card{text-decoration:none;background:#fff;border-radius:16px;padding:40px 36px;width:200px;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.06);transition:transform .2s,box-shadow .2s;cursor:pointer}
+.card:hover{transform:translateY(-6px);box-shadow:0 8px 28px rgba(0,0,0,.12)}
+.card .icon{font-size:52px;margin-bottom:14px}
+.card .name{font-size:20px;font-weight:600;color:#444}
+</style>
+</head>
+<body>
+<h1>Welcome to soleilna's games!</h1>
+<div class="cards">
+  <a class="card" href="snake.html"><div class="icon">🐍</div><div class="name">胖胖蛇</div></a>
+  <a class="card" href="gomoku.html"><div class="icon">⚫</div><div class="name">串串</div></a>
+  <a class="card" href="chess.html"><div class="icon">♟️</div><div class="name">象棋</div></a>
+  <a class="card" href="go.html"><div class="icon">⚪</div><div class="name">围棋</div></a>
+  <a class="card" href="minesweeper.html"><div class="icon">💣</div><div class="name">扫雷</div></a>
+</div>
+</body>
+</html>

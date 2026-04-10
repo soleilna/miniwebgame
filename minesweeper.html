@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>扫雷</title>
+<link href="https://fonts.googleapis.com/css2?family=Pacifico&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #faf8f5;
+    font-family: 'Segoe UI', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px;
+    padding-top: 60px;
+  }
+
+  .back-btn {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    text-decoration: none;
+    color: #555;
+    font-size: 14px;
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 6px 12px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    transition: background 0.15s;
+    z-index: 100;
+  }
+  .back-btn:hover { background: #f0ede8; }
+
+  h1 {
+    font-size: 32px;
+    font-weight: 700;
+    color: #333;
+    margin-bottom: 20px;
+    letter-spacing: 1px;
+  }
+
+  .difficulty-bar {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+
+  .diff-btn {
+    padding: 8px 22px;
+    border: 2px solid #ccc;
+    border-radius: 8px;
+    background: #fff;
+    font-size: 15px;
+    font-family: inherit;
+    cursor: pointer;
+    color: #555;
+    transition: all 0.15s;
+    font-weight: 500;
+  }
+  .diff-btn:hover { border-color: #aaa; background: #f5f2ee; }
+  .diff-btn.active {
+    border-color: #4a90d9;
+    background: #4a90d9;
+    color: #fff;
+  }
+
+  .game-wrapper {
+    position: relative;
+    display: inline-block;
+  }
+
+  .status-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 10px 10px 0 0;
+    padding: 8px 20px;
+    font-size: 18px;
+    font-weight: 600;
+    color: #333;
+    min-width: 200px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+  }
+
+  .grid-container {
+    position: relative;
+    background: #c0c0c0;
+    border-radius: 0 0 10px 10px;
+    padding: 10px;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.13);
+    border: 1px solid #ddd;
+    border-top: none;
+    display: inline-block;
+  }
+
+  table {
+    border-collapse: collapse;
+    display: block;
+  }
+
+  td {
+    padding: 0;
+    margin: 0;
+  }
+
+  .cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    font-family: 'Segoe UI', sans-serif;
+    cursor: pointer;
+    user-select: none;
+    border: none;
+    outline: none;
+  }
+
+  .cell.unrevealed {
+    background: #d4d0c8;
+    border-top: 2px solid #fff;
+    border-left: 2px solid #fff;
+    border-right: 2px solid #808080;
+    border-bottom: 2px solid #808080;
+  }
+  .cell.unrevealed:hover {
+    background: #dedad2;
+  }
+
+  .cell.revealed {
+    background: #c8c4bc;
+    border: 1px solid #b0aca4;
+    cursor: default;
+  }
+
+  .cell.flagged {
+    background: #d4d0c8;
+    border-top: 2px solid #fff;
+    border-left: 2px solid #fff;
+    border-right: 2px solid #808080;
+    border-bottom: 2px solid #808080;
+  }
+
+  .cell.mine-hit {
+    background: #ff4444;
+    border: 1px solid #b0aca4;
+  }
+
+  .cell.wrong-flag {
+    background: #c8c4bc;
+    border: 1px solid #b0aca4;
+  }
+
+  .n1 { color: #0000ff; }
+  .n2 { color: #008000; }
+  .n3 { color: #ff0000; }
+  .n4 { color: #00008b; }
+  .n5 { color: #8b0000; }
+  .n6 { color: #008080; }
+  .n7 { color: #000000; }
+  .n8 { color: #808080; }
+
+  .restart-btn {
+    margin-top: 18px;
+    padding: 10px 32px;
+    font-size: 16px;
+    font-family: inherit;
+    font-weight: 600;
+    background: #4a90d9;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(74,144,217,0.3);
+    transition: background 0.15s;
+  }
+  .restart-btn:hover { background: #357abd; }
+
+  .victory-overlay {
+    display: none;
+  }
+
+  .victory-text {
+    display: none;
+  }
+
+  .loss-text {
+    display: none;
+  }
+
+  .firework-canvas {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100vw; height: 100vh;
+    pointer-events: none;
+    z-index: 999;
+  }
+
+  @keyframes victoryPulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.1); }
+  }
+
+  .history-section {
+    margin-top: 20px;
+    width: 100%;
+    max-width: 400px;
+  }
+  .history-section h3 {
+    font-size: 16px;
+    color: #555;
+    margin-bottom: 8px;
+    text-align: center;
+  }
+  .history-list {
+    list-style: none;
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    padding: 8px 0;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+  .history-list li {
+    padding: 6px 16px;
+    font-size: 14px;
+    color: #444;
+    border-bottom: 1px solid #f0f0f0;
+    display: flex;
+    justify-content: space-between;
+  }
+  .history-list li:last-child { border-bottom: none; }
+  .history-list .empty { text-align: center; color: #aaa; display: block; }
+</style>
+</head>
+<body>
+
+<a href="index.html" class="back-btn">← 首页</a>
+
+<h1>💣 扫雷</h1>
+
+<div class="difficulty-bar">
+  <button class="diff-btn active" onclick="setDifficulty(0)">简单</button>
+  <button class="diff-btn" onclick="setDifficulty(1)">中级</button>
+  <button class="diff-btn" onclick="setDifficulty(2)">高手</button>
+</div>
+
+<div id="gameResult" style="font-size:22px;font-weight:bold;margin-bottom:10px;height:28px;letter-spacing:3px;background:linear-gradient(135deg,#ff6b6b,#ffa500);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;visibility:hidden">&nbsp;</div>
+
+<div class="game-wrapper" id="gameWrapper">
+  <div class="status-bar">
+    <span id="mineCount">💣 10</span>
+    <span id="timer">⏱ 0</span>
+  </div>
+  <div class="grid-container" id="gridContainer">
+    <table id="grid"></table>
+  </div>
+</div>
+
+<button class="restart-btn" onclick="restartGame()">重新开始</button>
+
+<div class="history-section">
+  <h3>🏆 通关记录</h3>
+  <ul class="history-list" id="historyList">
+    <li class="empty">暂无记录</li>
+  </ul>
+</div>
+
+<script>
+const DIFFICULTIES = [
+  { rows: 9,  cols: 9,  mines: 10,  cellSize: 28 },
+  { rows: 16, cols: 16, mines: 40,  cellSize: 28 },
+  { rows: 16, cols: 30, mines: 99,  cellSize: 24 },
+];
+
+let difficulty = 0;
+let rows, cols, totalMines, cellSize;
+let board = [];       // { mine, revealed, flagged, adjacent }
+let gameState;        // 'idle' | 'playing' | 'won' | 'lost'
+let flagCount;
+let timerInterval;
+let elapsedSeconds;
+let firstClick;
+
+function setDifficulty(d) {
+  difficulty = d;
+  document.querySelectorAll('.diff-btn').forEach((b, i) => {
+    b.classList.toggle('active', i === d);
+  });
+  restartGame();
+}
+
+function restartGame() {
+  clearInterval(timerInterval);
+  const cfg = DIFFICULTIES[difficulty];
+  rows = cfg.rows;
+  cols = cfg.cols;
+  totalMines = cfg.mines;
+  cellSize = cfg.cellSize;
+
+  gameState = 'idle';
+  flagCount = 0;
+  elapsedSeconds = 0;
+  firstClick = true;
+
+  initBoard();
+  renderGrid();
+  updateStatus();
+  removeOverlay();
+}
+
+function initBoard() {
+  board = [];
+  for (let r = 0; r < rows; r++) {
+    board[r] = [];
+    for (let c = 0; c < cols; c++) {
+      board[r][c] = { mine: false, revealed: false, flagged: false, adjacent: 0 };
+    }
+  }
+}
+
+function placeMines(safeR, safeC) {
+  const forbidden = new Set();
+  for (let dr = -1; dr <= 1; dr++) {
+    for (let dc = -1; dc <= 1; dc++) {
+      const nr = safeR + dr, nc = safeC + dc;
+      if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) {
+        forbidden.add(nr * cols + nc);
+      }
+    }
+  }
+
+  let placed = 0;
+  while (placed < totalMines) {
+    const idx = Math.floor(Math.random() * rows * cols);
+    if (!forbidden.has(idx) && !board[Math.floor(idx / cols)][idx % cols].mine) {
+      board[Math.floor(idx / cols)][idx % cols].mine = true;
+      placed++;
+    }
+  }
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (!board[r][c].mine) {
+        let count = 0;
+        forNeighbors(r, c, (nr, nc) => { if (board[nr][nc].mine) count++; });
+        board[r][c].adjacent = count;
+      }
+    }
+  }
+}
+
+function forNeighbors(r, c, fn) {
+  for (let dr = -1; dr <= 1; dr++) {
+    for (let dc = -1; dc <= 1; dc++) {
+      if (dr === 0 && dc === 0) continue;
+      const nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) fn(nr, nc);
+    }
+  }
+}
+
+function renderGrid() {
+  const table = document.getElementById('grid');
+  table.innerHTML = '';
+  for (let r = 0; r < rows; r++) {
+    const tr = document.createElement('tr');
+    for (let c = 0; c < cols; c++) {
+      const td = document.createElement('td');
+      const cell = document.createElement('div');
+      cell.className = 'cell unrevealed';
+      cell.style.width = cellSize + 'px';
+      cell.style.height = cellSize + 'px';
+      cell.style.fontSize = (cellSize * 0.55) + 'px';
+      cell.dataset.r = r;
+      cell.dataset.c = c;
+      cell.addEventListener('click', onLeftClick);
+      cell.addEventListener('contextmenu', onRightClick);
+      td.appendChild(cell);
+      tr.appendChild(td);
+    }
+    table.appendChild(tr);
+  }
+}
+
+function getCellEl(r, c) {
+  return document.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
+}
+
+function onLeftClick(e) {
+  if (gameState === 'won' || gameState === 'lost') return;
+  const r = parseInt(this.dataset.r);
+  const c = parseInt(this.dataset.c);
+  const cell = board[r][c];
+  if (cell.revealed || cell.flagged) return;
+
+  if (firstClick) {
+    firstClick = false;
+    placeMines(r, c);
+    gameState = 'playing';
+    startTimer();
+  }
+
+  revealCell(r, c);
+  checkWin();
+}
+
+function onRightClick(e) {
+  e.preventDefault();
+  if (gameState === 'won' || gameState === 'lost') return;
+  const r = parseInt(this.dataset.r);
+  const c = parseInt(this.dataset.c);
+  const cell = board[r][c];
+  if (cell.revealed) return;
+
+  cell.flagged = !cell.flagged;
+  flagCount += cell.flagged ? 1 : -1;
+  updateCellEl(r, c);
+  updateStatus();
+}
+
+function revealCell(r, c) {
+  const cell = board[r][c];
+  if (cell.revealed || cell.flagged) return;
+  cell.revealed = true;
+
+  if (cell.mine) {
+    updateCellEl(r, c, true);
+    triggerLoss(r, c);
+    return;
+  }
+
+  updateCellEl(r, c);
+
+  if (cell.adjacent === 0) {
+    forNeighbors(r, c, (nr, nc) => revealCell(nr, nc));
+  }
+}
+
+function updateCellEl(r, c, isHit) {
+  const cell = board[r][c];
+  const el = getCellEl(r, c);
+  if (!el) return;
+
+  el.className = 'cell';
+  el.textContent = '';
+
+  if (cell.revealed) {
+    if (cell.mine) {
+      el.classList.add(isHit ? 'mine-hit' : 'revealed');
+      el.textContent = '💣';
+    } else {
+      el.classList.add('revealed');
+      if (cell.adjacent > 0) {
+        el.textContent = cell.adjacent;
+        el.classList.add('n' + cell.adjacent);
+      }
+    }
+  } else if (cell.flagged) {
+    el.classList.add('flagged');
+    el.textContent = '🚩';
+  } else {
+    el.classList.add('unrevealed');
+  }
+}
+
+function triggerLoss(hitR, hitC) {
+  gameState = 'lost';
+  clearInterval(timerInterval);
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const cell = board[r][c];
+      if (cell.mine && !cell.flagged) {
+        cell.revealed = true;
+        updateCellEl(r, c, r === hitR && c === hitC);
+      } else if (!cell.mine && cell.flagged) {
+        const el = getCellEl(r, c);
+        el.className = 'cell wrong-flag';
+        el.textContent = '❌';
+      }
+    }
+  }
+
+  showOverlay('游戏结束！', false);
+}
+
+function checkWin() {
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const cell = board[r][c];
+      if (!cell.mine && !cell.revealed) return;
+    }
+  }
+  gameState = 'won';
+  clearInterval(timerInterval);
+  showOverlay('恭喜通关！', true);
+  addHistory(elapsedSeconds);
+}
+
+function startTimer() {
+  elapsedSeconds = 0;
+  updateStatus();
+  timerInterval = setInterval(() => {
+    elapsedSeconds++;
+    document.getElementById('timer').textContent = '⏱ ' + elapsedSeconds;
+  }, 1000);
+}
+
+function updateStatus() {
+  const remaining = totalMines - flagCount;
+  document.getElementById('mineCount').textContent = '💣 ' + remaining;
+  document.getElementById('timer').textContent = '⏱ ' + elapsedSeconds;
+}
+
+function showOverlay(text, isWin) {
+  const el = document.getElementById('gameResult');
+  el.textContent = isWin ? '恭喜通关！' : '游戏结束';
+  el.style.visibility = 'visible';
+  if (!isWin) {
+    el.style.background = 'linear-gradient(135deg,#888,#555)';
+    el.style.webkitBackgroundClip = 'text';
+    el.style.backgroundClip = 'text';
+  }
+  if (isWin) startFireworks();
+}
+
+function removeOverlay() {
+  stopFireworks();
+  const el = document.getElementById('gameResult');
+  el.style.visibility = 'hidden';
+  el.style.background = 'linear-gradient(135deg,#ff6b6b,#ffa500)';
+  el.style.webkitBackgroundClip = 'text';
+  el.style.backgroundClip = 'text';
+}
+
+let fwCanvas, fwCtx, fwAnim;
+const particles = [];
+
+function startFireworks() {
+  stopFireworks();
+  fwCanvas = document.createElement('canvas');
+  fwCanvas.className = 'firework-canvas';
+  fwCanvas.id = 'fireworkCanvas';
+  fwCanvas.width = window.innerWidth;
+  fwCanvas.height = window.innerHeight;
+  document.body.appendChild(fwCanvas);
+  fwCtx = fwCanvas.getContext('2d');
+  particles.length = 0;
+  let count = 0;
+  function launchBurst() {
+    if (count > 30) return;
+    count++;
+    // launch on left or right side
+    const side = Math.random() < 0.5;
+    const cx = side ? Math.random() * fwCanvas.width * 0.25 + 20 : fwCanvas.width * 0.75 + Math.random() * fwCanvas.width * 0.25 - 20;
+    const cy = Math.random() * fwCanvas.height * 0.5 + 50;
+    const colors = ['#ff6b6b','#ffa500','#ffd700','#48d1cc','#ff69b4','#7b68ee','#00ff7f','#ff4500'];
+    const color = colors[Math.floor(Math.random() * colors.length)];
+    for (let i = 0; i < 30; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = Math.random() * 3 + 1;
+      particles.push({
+        x: cx, y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 1,
+        decay: Math.random() * 0.015 + 0.008,
+        color: color,
+        size: Math.random() * 3 + 1
+      });
+    }
+    setTimeout(launchBurst, 300 + Math.random() * 400);
+  }
+  launchBurst();
+  function animate() {
+    fwCtx.clearRect(0, 0, fwCanvas.width, fwCanvas.height);
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.03;
+      p.life -= p.decay;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      fwCtx.globalAlpha = p.life;
+      fwCtx.fillStyle = p.color;
+      fwCtx.beginPath();
+      fwCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      fwCtx.fill();
+    }
+    fwCtx.globalAlpha = 1;
+    fwAnim = requestAnimationFrame(animate);
+  }
+  animate();
+}
+
+function stopFireworks() {
+  if (fwAnim) { cancelAnimationFrame(fwAnim); fwAnim = null; }
+  const c = document.getElementById('fireworkCanvas');
+  if (c) c.remove();
+  particles.length = 0;
+}
+
+const DIFF_NAMES = ['简单', '中级', '高手'];
+let historyRecords = JSON.parse(localStorage.getItem('minesweeper_history') || '[]');
+
+function addHistory(seconds) {
+  const record = {
+    diff: DIFF_NAMES[difficulty],
+    time: seconds,
+    date: new Date().toLocaleString('zh-CN', {month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})
+  };
+  historyRecords.unshift(record);
+  if (historyRecords.length > 20) historyRecords.pop();
+  localStorage.setItem('minesweeper_history', JSON.stringify(historyRecords));
+  renderHistory();
+}
+
+function renderHistory() {
+  const ul = document.getElementById('historyList');
+  if (historyRecords.length === 0) {
+    ul.innerHTML = '<li class="empty">暂无记录</li>';
+    return;
+  }
+  ul.innerHTML = historyRecords.map(r =>
+    `<li><span>${r.diff} · ${r.date}</span><span>⏱ ${r.time}秒</span></li>`
+  ).join('');
+}
+
+renderHistory();
+
+restartGame();
+</script>
+</body>
+</html>
